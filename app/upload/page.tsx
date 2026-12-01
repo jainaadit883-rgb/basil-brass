@@ -12,6 +12,7 @@ type Preview = {
   rsvpWindowMinutes: number;
   guestCount: number;
   vipCount: number;
+  windowClosesAt: string;
 };
 
 type UploadState =
@@ -194,14 +195,21 @@ export default function UploadPage() {
               Host: <span className="text-stone-700">{state.preview.hostEmail}</span>
             </div>
 
-            {/* Confirm button — wired up in Phase 3 */}
-            <button
-              disabled
-              className="w-full bg-stone-900 text-white py-3 rounded-lg font-medium opacity-40 cursor-not-allowed"
-              title="Coming in Phase 3"
-            >
-              Send Invitations → (Phase 3)
-            </button>
+            <div className="border-t border-stone-100 pt-4 space-y-2">
+              <p className="text-xs text-stone-400">
+                Window closes:{" "}
+                <span className="text-stone-600">
+                  {new Date(state.preview.windowClosesAt).toLocaleString()}
+                </span>
+              </p>
+              <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3">
+                <p className="text-green-800 text-sm font-medium">✓ Invitations sent!</p>
+                <p className="text-green-600 text-xs mt-0.5">
+                  All {state.preview.guestCount} guests have been emailed. Reminders and the
+                  final headcount are scheduled automatically.
+                </p>
+              </div>
+            </div>
           </div>
         )}
       </div>
