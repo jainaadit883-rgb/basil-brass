@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
 
   if (eventError) {
     console.error("Event insert error:", eventError);
-    return NextResponse.json({ ok: false, errors: ["Database error saving event."] }, { status: 500 });
+    return NextResponse.json({ ok: false, errors: [`Database error saving event: ${eventError.message}`] }, { status: 500 });
   }
 
   // ── Save guests ───────────────────────────────────────────────────────────
