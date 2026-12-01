@@ -1,36 +1,198 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Basil & Brass RSVP System
 
-## Getting Started
+An automated event RSVP platform built with **Next.js 15**, **Supabase**, **Resend**, **Upstash QStash**, and **Google Gemini AI**.
 
-First, run the development server:
+Hosts upload an Excel guest list. The system sends invitations, interprets guest replies in natural language using AI, enforces venue capacity with VIP-first seating, and delivers a final headcount report — all automatically.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**Live demo:** https://basil-brass-ashy.vercel.app
+
+---
+
+## Full System Flow
+
+```mermaid
+flowchart TD
+    A([Host uploads .xlsx]) --> B[/api/upload]
+    B --> C[(Supabase DB\nevents + guests)]
+    B --> D[Resend\nSends invitation emails]
+    B --> E[QStash\nSchedules reminder + close]
+
+    D -->|Reply-To = Postmark inbound address| F([Guest replies by email])
+    F --> G[/api/inbound\nPostmark webhook]
+    G --> H[Google Gemini AI\nInterprets reply]
+    H -->|attending / declining\nunclear / opt_out| I{Business rules}
+
+    I -->|attending| J[(Update guest status\nplus_ones + dietary)]
+    I -->|declining| K[(Mark declined)]
+    I -->|opt_out| L[(Mark opted_out)]
+    I -->|unclear — 1st time| M[Send clarification email]
+    I -->|unclear — 2nd time| K
+
+    E -->|after reminder_gap_minutes| N[/api/reminders]
+    N --> O[Send reminder to\nnon-responders]
+
+    E -->|after rsvp_window_minutes| P[/api/close]
+    P --> Q[VIP-first seat allocation\nlib/seating.ts]
+    Q -->|fits| R[(status = seated)]
+    Q -->|overflow| S[(status = waitlisted)]
+    S --> T[Send waitlist email]
+    P --> U[VIP no-show → escalation\nemail to host]
+    P --> V[Final headcount\nemail to host]
+
+    C --> W[/event/id/seating\nLive seating page]
+    W -->|Supabase Realtime| W
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pages
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Route | Description |
+|---|---|
+| `/` | Home — links to upload and admin |
+| `/upload` | Drag-and-drop Excel upload with live validation |
+| `/admin` | Admin panel — simulate replies, trigger reminders/close |
+| `/event/[id]/seating` | Live seating plan with real-time updates |
 
-## Learn More
+## API Routes
 
-To learn more about Next.js, take a look at the following resources:
+| Route | Triggered by | Description |
+|---|---|---|
+| `POST /api/upload` | Host uploads file | Parses Excel, saves to DB, sends invitations, schedules QStash jobs |
+| `POST /api/inbound` | Postmark webhook | Receives guest reply, calls Gemini, applies rules, updates DB |
+| `POST /api/reminders` | QStash (scheduled) | Sends reminder emails to non-responders |
+| `POST /api/close` | QStash (scheduled) | Closes event, allocates seats, sends waitlist/escalation/headcount emails |
+| `GET /api/admin/events` | Admin page | Returns all events and guests |
+| `POST /api/admin/simulate-reply` | Admin page | Simulates a guest reply through Gemini without a real email |
+| `POST /api/admin/trigger` | Admin page | Manually fires /api/reminders or /api/close |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Status Mapping Decisions
 
-## Deploy on Vercel
+| Status | Meaning | Why |
+|---|---|---|
+| `null` | Pending — no reply yet | Default on guest creation |
+| `attending` | Confirmed attending (pre-close) | Guest clearly said yes; plus_ones and dietary recorded |
+| `declined` | Declined or no-show | Guest said no, or second unclear reply, or non-VIP with no reply at close |
+| `seated` | Allocated a seat after close | VIP-first, then roster order; party size (1 + plus_ones) must fit remaining capacity |
+| `waitlisted` | Attending but no seats left | Sent waitlist email; would be promoted if capacity increases |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Why VIPs get priority:** VIP guests are listed first regardless of roster order. This ensures important attendees are never bumped by later-added general guests.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Why unclear replies get one clarification:** A single ambiguous reply (e.g. "Sounds great!") may be a genuine mistake. We send one clarification email. A second unclear reply is treated as a soft decline — the guest is not attending.
+
+**Why VIP no-shows are escalated instead of auto-declined:** A VIP not responding may indicate a delivery issue or scheduling conflict. The host receives an escalation email to follow up personally, rather than the system silently marking them absent.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 15 App Router + TypeScript |
+| Database | Supabase (Postgres) |
+| Email sending | Resend |
+| Email receiving | Postmark (inbound webhook) |
+| AI reply parsing | Google Gemini 1.5 Flash |
+| Job scheduling | Upstash QStash |
+| Realtime UI | Supabase Realtime |
+| Deployment | Vercel |
+| Excel parsing | SheetJS (xlsx) + Zod |
+
+---
+
+## Environment Variables
+
+Create a `.env.local` file with:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+POSTMARK_SERVER_TOKEN=
+POSTMARK_FROM_EMAIL=
+POSTMARK_INBOUND_ADDRESS=
+RESEND_API_KEY=
+GEMINI_API_KEY=
+QSTASH_URL=
+QSTASH_TOKEN=
+NEXT_PUBLIC_APP_URL=
+```
+
+---
+
+## Local Setup
+
+```bash
+git clone https://github.com/jainaadit883-rgb/basil-brass.git
+cd basil-brass
+npm install
+cp .env.example .env.local
+# Fill in your keys in .env.local
+npm run dev
+```
+
+Then open http://localhost:3000.
+
+### Database setup
+
+Run `supabase/schema.sql` in your Supabase SQL Editor, then:
+
+```sql
+-- Disable RLS (dev only)
+alter table events disable row level security;
+alter table guests disable row level security;
+alter table email_log disable row level security;
+
+-- Grant access
+grant all on events, guests, email_log to anon, authenticated, service_role;
+grant usage on schema public to anon, authenticated, service_role;
+
+-- Enable Realtime
+alter publication supabase_realtime add table guests;
+```
+
+---
+
+## Testing
+
+Generate a fresh test file (unique event ID, real email addresses):
+
+```bash
+node test-cases/new-test.mjs
+```
+
+Upload the generated `.xlsx` at `/upload`, then use the `/admin` panel to simulate guest replies and trigger the close sequence.
+
+---
+
+## Project Structure
+
+```
+basil-brass/
+├── app/
+│   ├── page.tsx                        # Home
+│   ├── upload/page.tsx                 # Upload UI
+│   ├── admin/page.tsx                  # Admin panel
+│   ├── event/[id]/seating/page.tsx     # Live seating
+│   └── api/
+│       ├── upload/route.ts
+│       ├── inbound/route.ts
+│       ├── reminders/route.ts
+│       ├── close/route.ts
+│       └── admin/
+│           ├── events/route.ts
+│           ├── simulate-reply/route.ts
+│           └── trigger/route.ts
+├── lib/
+│   ├── supabase.ts
+│   ├── email.ts
+│   ├── gemini.ts
+│   ├── seating.ts
+│   └── qstash.ts
+├── supabase/schema.sql
+└── test-cases/
+    ├── new-test.mjs                    # Generate fresh test file
+    └── *.xlsx                          # Validation test cases
+```
