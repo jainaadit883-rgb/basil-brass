@@ -5,6 +5,7 @@ import Link from "next/link";
 
 type Guest = {
   id: number;
+  event_id: string;
   guest_id: string;
   name: string;
   email: string;
@@ -223,7 +224,7 @@ export default function AdminPage() {
               <textarea
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder='e.g. "Yes I'll be there! Bringing my wife, she's vegetarian."'
+                placeholder="e.g. Yes I'll be there! Bringing my wife, she's vegetarian."
                 rows={4}
                 className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm focus:outline-none resize-none"
               />

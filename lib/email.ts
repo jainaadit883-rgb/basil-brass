@@ -1,6 +1,9 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY!);
+// Lazy-initialize so the client is created at request time, not build time
+function getResend() {
+  return new Resend(process.env.RESEND_API_KEY!);
+}
 
 export const FROM_EMAIL = "onboarding@resend.dev";
 export const INBOUND_ADDRESS = process.env.POSTMARK_INBOUND_ADDRESS!;
@@ -23,7 +26,7 @@ export interface SendEmailResult {
 }
 
 export async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-  const { data, error } = await resend.emails.send({
+  const { data, error } = await getResend().emails.send({
     from: FROM_EMAIL,
     to: params.to,
     subject: params.subject,
