@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const maxDuration = 60;
 import { supabaseAdmin } from "@/lib/supabase";
 import { analyzeReply } from "@/lib/gemini";
 import { sendEmail, clarificationEmail, FROM_EMAIL } from "@/lib/email";

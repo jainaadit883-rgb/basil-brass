@@ -9,7 +9,7 @@ export interface ReplyAnalysis {
 }
 
 export async function analyzeReply(replyText: string): Promise<ReplyAnalysis> {
-  const model = genai.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
+  const model = genai.getGenerativeModel({ model: "gemini-1.5-flash-8b" });
 
   const prompt = `Analyze this RSVP reply and return JSON only.
 
