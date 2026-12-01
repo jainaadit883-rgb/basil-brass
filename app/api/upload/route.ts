@@ -120,17 +120,22 @@ export async function POST(req: NextRequest) {
   // ── Schedule reminder check and window close via QStash ──────────────────
   const payload = { eventId: event.event_id };
 
-  await schedule({
-    path: "/api/reminders",
-    body: payload,
-    delaySeconds: event.reminder_gap_minutes * 60,
-  });
+  try {
+    await schedule({
+      path: "/api/reminders",
+      body: payload,
+      delaySeconds: event.reminder_gap_minutes * 60,
+    });
 
-  await schedule({
-    path: "/api/close",
-    body: payload,
-    delaySeconds: event.rsvp_window_minutes * 60,
-  });
+    await schedule({
+      path: "/api/close",
+      body: payload,
+      delaySeconds: event.rsvp_window_minutes * 60,
+    });
+  } catch (err) {
+    // Log but don't fail the upload — scheduling can be retried manually
+    console.error("QStash scheduling error:", err);
+  }
 
   // ── Return preview ────────────────────────────────────────────────────────
   const vipCount = guests.filter((g) => g.vip).length;
