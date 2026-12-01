@@ -1,23 +1,11 @@
-/**
- * email.ts
- * Thin wrapper around Postmark for sending and logging emails.
- * All outgoing emails are logged to email_log via the caller.
- */
+import { Resend } from "resend";
 
-import * as postmark from "postmark";
+const resend = new Resend(process.env.RESEND_API_KEY!);
 
-const client = new postmark.ServerClient(process.env.POSTMARK_SERVER_TOKEN!);
-
-export const FROM_EMAIL = process.env.POSTMARK_FROM_EMAIL!;
+export const FROM_EMAIL = "onboarding@resend.dev";
 export const INBOUND_ADDRESS = process.env.POSTMARK_INBOUND_ADDRESS!;
 
-/**
- * Build the per-guest reply-to address using Postmark plus-addressing.
- * When the guest replies, Postmark sets MailboxHash to "{eventId}-{guestId}".
- */
 export function replyToAddress(eventId: string, guestId: string): string {
-  // e.g. a52271d8...@inbound.postmarkapp.com
-  // → a52271d8...+EV-01-G001@inbound.postmarkapp.com
   const [local, domain] = INBOUND_ADDRESS.split("@");
   const hash = `${eventId}-${guestId}`.toLowerCase().replace(/\s+/g, "-");
   return `${local}+${hash}@${domain}`;
@@ -26,7 +14,7 @@ export function replyToAddress(eventId: string, guestId: string): string {
 export interface SendEmailParams {
   to: string;
   subject: string;
-  body: string;         // plain text
+  body: string;
   replyTo?: string;
 }
 
@@ -35,15 +23,19 @@ export interface SendEmailResult {
 }
 
 export async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-  const response = await client.sendEmail({
-    From: FROM_EMAIL,
-    To: params.to,
-    Subject: params.subject,
-    TextBody: params.body,
-    ReplyTo: params.replyTo,
-    MessageStream: "outbound",
+  const { data, error } = await resend.emails.send({
+    from: FROM_EMAIL,
+    to: params.to,
+    subject: params.subject,
+    text: params.body,
+    replyTo: params.replyTo,
   });
-  return { messageId: response.MessageID };
+
+  if (error || !data) {
+    throw new Error(`Resend error: ${error?.message ?? "unknown"}`);
+  }
+
+  return { messageId: data.id };
 }
 
 // ── Email templates ───────────────────────────────────────────────────────────
