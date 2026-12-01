@@ -3,15 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { analyzeReply } from "@/lib/gemini";
 import { sendEmail, clarificationEmail, FROM_EMAIL } from "@/lib/email";
 
-function checkSecret(req: NextRequest) {
-  return req.headers.get("x-admin-secret") === process.env.ADMIN_SECRET;
-}
-
 export async function POST(req: NextRequest) {
-  if (!checkSecret(req)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
   const { eventId, guestId, replyText } = await req.json();
   if (!eventId || !guestId || !replyText) {
     return NextResponse.json({ ok: false, error: "Missing fields" }, { status: 400 });

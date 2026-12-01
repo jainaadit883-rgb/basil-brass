@@ -44,10 +44,6 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function AdminPage() {
-  const [secret, setSecret] = useState("");
-  const [authed, setAuthed] = useState(false);
-  const [authError, setAuthError] = useState("");
-
   const [events, setEvents] = useState<Event[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [selectedEvent, setSelectedEvent] = useState("");
@@ -58,42 +54,17 @@ export default function AdminPage() {
   const [result, setResult] = useState<{ action: string; analysis?: Analysis } | null>(null);
   const [triggerMsg, setTriggerMsg] = useState("");
 
-  const storedSecret = typeof window !== "undefined"
-    ? (sessionStorage.getItem("admin_secret") ?? "") : "";
-
-  async function loadData(s: string) {
-    const res = await fetch("/api/admin/events", {
-      headers: { "x-admin-secret": s },
-    });
-    if (!res.ok) return false;
+  async function loadData() {
+    const res = await fetch("/api/admin/events");
+    if (!res.ok) return;
     const data = await res.json();
     setEvents(data.events);
     setGuests(data.guests);
-    return true;
   }
 
-  async function handleAuth(e: React.FormEvent) {
-    e.preventDefault();
-    const ok = await loadData(secret);
-    if (ok) {
-      sessionStorage.setItem("admin_secret", secret);
-      setAuthed(true);
-      setAuthError("");
-    } else {
-      setAuthError("Wrong password.");
-    }
-  }
-
-  useEffect(() => {
-    if (storedSecret) {
-      loadData(storedSecret).then((ok) => {
-        if (ok) { setSecret(storedSecret); setAuthed(true); }
-      });
-    }
-  }, []);
+  useEffect(() => { loadData(); }, []);
 
   const eventGuests = guests.filter((g) => g.event_id === selectedEvent);
-  const currentSecret = secret || storedSecret;
 
   async function simulateReply(e: React.FormEvent) {
     e.preventDefault();
@@ -102,14 +73,13 @@ export default function AdminPage() {
     setResult(null);
     const res = await fetch("/api/admin/simulate-reply", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-admin-secret": currentSecret },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ eventId: selectedEvent, guestId: selectedGuest, replyText }),
     });
     const data = await res.json();
     setResult(data);
     setLoading(false);
-    // Reload guest list
-    await loadData(currentSecret);
+    await loadData();
   }
 
   async function trigger(action: "reminders" | "close") {
@@ -117,7 +87,7 @@ export default function AdminPage() {
     setTriggerMsg("");
     const res = await fetch("/api/admin/trigger", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-admin-secret": currentSecret },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ eventId: selectedEvent, action }),
     });
     const data = await res.json();
@@ -130,32 +100,7 @@ export default function AdminPage() {
           : `Error: ${data.error}`
       );
     }
-    await loadData(currentSecret);
-  }
-
-  if (!authed) {
-    return (
-      <main className="min-h-screen bg-stone-50 flex items-center justify-center px-4">
-        <form onSubmit={handleAuth} className="bg-white border border-stone-200 rounded-xl p-8 w-full max-w-sm space-y-4">
-          <h1 className="text-xl font-bold text-stone-900">Admin Panel</h1>
-          <p className="text-stone-500 text-sm">Enter the admin password to continue.</p>
-          <input
-            type="password"
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            placeholder="Admin password"
-            className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
-          />
-          {authError && <p className="text-red-600 text-sm">{authError}</p>}
-          <button
-            type="submit"
-            className="w-full bg-stone-900 text-white rounded-lg py-2 text-sm font-medium hover:bg-stone-700"
-          >
-            Sign in
-          </button>
-        </form>
-      </main>
-    );
+    await loadData();
   }
 
   const ev = events.find((e) => e.event_id === selectedEvent);
@@ -164,17 +109,9 @@ export default function AdminPage() {
     <main className="min-h-screen bg-stone-50 px-4 py-10">
       <div className="max-w-4xl mx-auto space-y-8">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <Link href="/" className="text-sm text-stone-400 hover:text-stone-600">← Basil & Brass</Link>
-            <h1 className="text-2xl font-bold text-stone-900 mt-1">Admin Panel</h1>
-          </div>
-          <button
-            onClick={() => { sessionStorage.removeItem("admin_secret"); setAuthed(false); }}
-            className="text-sm text-stone-400 hover:text-stone-600 underline"
-          >
-            Sign out
-          </button>
+        <div>
+          <Link href="/" className="text-sm text-stone-400 hover:text-stone-600">← Basil & Brass</Link>
+          <h1 className="text-2xl font-bold text-stone-900 mt-1">Admin Panel</h1>
         </div>
 
         {/* Event picker */}
